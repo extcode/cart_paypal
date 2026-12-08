@@ -71,6 +71,8 @@ abstract class AbstractPayPalTestCase extends FunctionalTestCase
             'features' => [
                 // the MailHandler of cart is deprecated since cart 12.4
                 'cart.useNewOrderMailSender' => true,
+                // refunds are stored with the fulfillment of cart only
+                'cart.orderFulfillment' => true,
             ],
         ],
     ];

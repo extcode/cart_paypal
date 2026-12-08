@@ -11,6 +11,7 @@ namespace Extcode\CartPaypal\Tests\Functional\Controller;
  * LICENSE file that was distributed with this source code.
  */
 
+use Extcode\CartPaypal\Checkout\Refund\RefundReporter;
 use Extcode\CartPaypal\Checkout\Webhook\WebhookHandler;
 use Extcode\CartPaypal\Controller\WebhookController;
 use Extcode\CartPaypal\Event\Order\FinishEvent;
@@ -20,12 +21,14 @@ use Extcode\PaypalTest\Http\PayPalApiMock;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
+use TYPO3\CMS\Core\Database\ConnectionPool;
 
 /**
  * PayPal sends webhooks to the page type without plugin arguments.
  */
 #[CoversClass(WebhookController::class)]
 #[CoversClass(WebhookHandler::class)]
+#[CoversClass(RefundReporter::class)]
 final class WebhookControllerTest extends AbstractPayPalTestCase
 {
     private const SIGNATURE_HEADERS = [
@@ -172,6 +175,69 @@ final class WebhookControllerTest extends AbstractPayPalTestCase
     }
 
     #[Test]
+    public function aRefundInThePayPalDashboardIsStoredInCart(): void
+    {
+        $this->markAsCaptured();
+        $this->prepareVerification('SUCCESS');
+
+        $response = $this->sendWebhook('PAYMENT.CAPTURE.REFUNDED', self::payPalRefund());
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(
+            [['item' => 1, 'status' => 'refunded', 'gross' => 19.0, 'transaction_id' => 'PAYPAL-REFUND-1']],
+            $this->getRefunds()
+        );
+    }
+
+    #[Test]
+    public function aRepeatedRefundWebhookStoresTheRefundOnce(): void
+    {
+        $this->markAsCaptured();
+        $this->prepareVerification('SUCCESS');
+        $this->sendWebhook('PAYMENT.CAPTURE.REFUNDED', self::payPalRefund());
+        $this->prepareVerification('SUCCESS');
+
+        $this->sendWebhook('PAYMENT.CAPTURE.REFUNDED', self::payPalRefund());
+
+        self::assertCount(1, $this->getRefunds());
+    }
+
+    #[Test]
+    public function aRefundExecutedFromTheBackendIsConfirmed(): void
+    {
+        $this->markAsCaptured();
+        $this->get(ConnectionPool::class)
+            ->getConnectionForTable('tx_cart_domain_model_order_refund')
+            ->insert('tx_cart_domain_model_order_refund', [
+                'uid' => 1,
+                'pid' => 2,
+                'item' => 1,
+                'status' => 'pending',
+                'gross' => 19.0,
+                'transaction_id' => 'PAYPAL-REFUND-1',
+            ]);
+        $this->prepareVerification('SUCCESS');
+
+        $this->sendWebhook('PAYMENT.CAPTURE.REFUNDED', self::payPalRefund());
+
+        self::assertSame(
+            [['item' => 1, 'status' => 'refunded', 'gross' => 19.0, 'transaction_id' => 'PAYPAL-REFUND-1']],
+            $this->getRefunds()
+        );
+    }
+
+    #[Test]
+    public function aRefundOfAnUnknownCaptureIsAcknowledged(): void
+    {
+        $this->prepareVerification('SUCCESS');
+
+        $response = $this->sendWebhook('PAYMENT.CAPTURE.REFUNDED', self::payPalRefund());
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame([], $this->getRefunds());
+    }
+
+    #[Test]
     public function webhookWithInvalidSignatureIsRejected(): void
     {
         $this->prepareVerification('FAILURE');
@@ -199,6 +265,44 @@ final class WebhookControllerTest extends AbstractPayPalTestCase
         $response = $this->callApi('', hash: null);
 
         self::assertSame(405, $response->getStatusCode());
+    }
+
+    private function markAsCaptured(): void
+    {
+        $this->get(ConnectionPool::class)
+            ->getConnectionForTable('tx_cart_domain_model_order_transaction')
+            ->update('tx_cart_domain_model_order_transaction', ['status' => 'paid', 'note' => self::CAPTURE_ID], ['uid' => 1]);
+        $this->setPaymentStatus('paid');
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function getRefunds(): array
+    {
+        return array_map(
+            static fn(array $row): array => array_replace($row, ['gross' => (float)$row['gross']]),
+            $this->get(ConnectionPool::class)
+                ->getConnectionForTable('tx_cart_domain_model_order_refund')
+                ->select(['item', 'status', 'gross', 'transaction_id'], 'tx_cart_domain_model_order_refund')
+                ->fetchAllAssociative()
+        );
+    }
+
+    /**
+     * A refund of the Payments v2 API, it links to its capture.
+     */
+    private static function payPalRefund(): array
+    {
+        return [
+            'id' => 'PAYPAL-REFUND-1',
+            'status' => 'COMPLETED',
+            'amount' => ['currency_code' => 'EUR', 'value' => '19.00'],
+            'links' => [
+                ['href' => 'https://api-m.sandbox.paypal.com/v2/payments/refunds/PAYPAL-REFUND-1', 'rel' => 'self'],
+                ['href' => 'https://api-m.sandbox.paypal.com/v2/payments/captures/' . self::CAPTURE_ID, 'rel' => 'up'],
+            ],
+        ];
     }
 
     private function prepareVerification(string $verificationStatus): void

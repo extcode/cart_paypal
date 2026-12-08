@@ -108,6 +108,26 @@ final class PayPalClient
     }
 
     /**
+     * Refunds a part or all of a capture. The request id depends on the
+     * refund of cart only, so PayPal treats a repeated request, e.g. after a
+     * timeout, as one request and does not pay back the money twice.
+     *
+     * @throws ApiException
+     */
+    public function refundCapture(string $captureId, array $refund, string $requestId): array
+    {
+        return $this->send(
+            'POST',
+            '/v2/payments/captures/' . rawurlencode($captureId) . '/refund',
+            $this->encode($refund),
+            [
+                'PayPal-Request-Id' => $requestId,
+                'Prefer' => 'return=representation',
+            ]
+        );
+    }
+
+    /**
      * @throws ApiException
      */
     public function getOrder(string $orderId): array

@@ -8,7 +8,8 @@ Webhook
 
 PayPal informs the shop about payments with webhooks. They finish the order if
 the customer closes the browser after approving the payment, and if PayPal
-completes a reviewed payment later.
+completes a reviewed payment later. Refunds made in the PayPal dashboard are
+stored in cart, see :ref:`refunds`.
 
 #. Add a webhook to the PayPal app with the URL of the page type on the cart
    page, e.g. `https://example.org/cart?type=2278101`.
@@ -20,6 +21,7 @@ completes a reviewed payment later.
    * `PAYMENT.CAPTURE.PENDING`
    * `PAYMENT.CAPTURE.DENIED`
    * `PAYMENT.CAPTURE.DECLINED`
+   * `PAYMENT.CAPTURE.REFUNDED`
 
 #. Configure the id of the webhook as credential `webhookId`.
 

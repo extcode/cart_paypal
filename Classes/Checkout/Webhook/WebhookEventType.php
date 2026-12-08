@@ -34,4 +34,9 @@ enum WebhookEventType: string
     case CaptureDenied = 'PAYMENT.CAPTURE.DENIED';
 
     case CaptureDeclined = 'PAYMENT.CAPTURE.DECLINED';
+
+    /**
+     * The resource is the refund, it links to the capture.
+     */
+    case CaptureRefunded = 'PAYMENT.CAPTURE.REFUNDED';
 }
