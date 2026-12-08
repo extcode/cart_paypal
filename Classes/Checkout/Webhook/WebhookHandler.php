@@ -17,6 +17,7 @@ use Extcode\CartPaypal\Checkout\Cart\CartRecordFinder;
 use Extcode\CartPaypal\Checkout\CheckoutException;
 use Extcode\CartPaypal\Checkout\Payment\PaymentProcessor;
 use Extcode\CartPaypal\Checkout\Payment\PayPalPayment;
+use Extcode\CartPaypal\Checkout\Refund\RefundReporter;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -28,6 +29,7 @@ final class WebhookHandler
     public function __construct(
         private readonly CartRecordFinder $cartRecordFinder,
         private readonly PaymentProcessor $paymentProcessor,
+        private readonly RefundReporter $refundReporter,
         private readonly LoggerInterface $logger,
     ) {}
 
@@ -42,6 +44,11 @@ final class WebhookHandler
 
         if (!$eventType instanceof WebhookEventType) {
             $this->logger->info('Ignored a webhook of PayPal.', ['eventType' => (string)($event['event_type'] ?? '')]);
+            return;
+        }
+
+        if ($eventType === WebhookEventType::CaptureRefunded) {
+            $this->refundReporter->report($resource);
             return;
         }
 

@@ -13,3 +13,4 @@ Configuration
    PaymentMethod/Index
    PaymentPage/Index
    Webhook/Index
+   Refunds/Index
