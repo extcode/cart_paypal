@@ -13,6 +13,7 @@ namespace Extcode\CartPaypal\Checkout\Refund;
 
 use Extcode\Cart\Domain\Model\Order\Item;
 use Extcode\Cart\Domain\Order\Fulfillment\Refund\ReportedRefundService;
+use Extcode\Cart\Domain\Order\History\OrderChangeContextFactory;
 use Extcode\Cart\Domain\Order\History\OrderChangeSource;
 use Psr\Log\LoggerInterface;
 
@@ -28,6 +29,7 @@ final class RefundReporter
     public function __construct(
         private readonly CaptureFinder $captureFinder,
         private readonly ReportedRefundService $reportedRefundService,
+        private readonly OrderChangeContextFactory $orderChangeContextFactory,
         private readonly LoggerInterface $logger,
     ) {}
 
@@ -70,8 +72,7 @@ final class RefundReporter
             $gross,
             $payPalRefundId,
             'PayPal',
-            self::INITIATOR,
-            source: OrderChangeSource::Api
+            $this->orderChangeContextFactory->withSource(OrderChangeSource::Api, self::INITIATOR)
         );
     }
 
